@@ -1,0 +1,22 @@
+[package]
+name = "d2p"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+description = "Byte-exact Rust reimplementation of d2p.exe, the Darkness II (Evolution Engine) LZF precompressor"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "d2p"
+path = "src/main.rs"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+[dev-dependencies]
+sha2 = "0.10"
