@@ -12,8 +12,9 @@
 //! ```
 //! Numbers in `ctl` are LEB128 (7 bits per byte, low first). Block headers in the original are
 //! big-endian `u16 cl, u16 dl`. The data part of a superblock is the concatenation of the
-//! payloads of its ops; its length is not stored. The compressor's hash table carries over from
-//! op to op and from superblock to superblock: ops 1, 2 and 3 all run the compressor, in order.
+//! payloads of its ops; its length is not stored. d2p.exe runs its compressor for ops 1, 2 and
+//! 3 in order with one table for the whole run; the table's history cannot change the output
+//! (see [`crate::lzf`]), so this port keeps one table too only to mirror the original.
 
 use crate::lzf::{self, Compressor};
 use std::fmt;

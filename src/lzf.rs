@@ -8,11 +8,15 @@
 //!
 //! What makes the encoder specific, and what byte-exact reproduction depends on:
 //! * the hash of the rolling 32-bit window `v` is `(((v >> 5) ^ v) >> 3) - 5 * v` (wrapping),
-//!   masked to 16 bits, into a table of 65536 `u32` positions;
-//! * the table is **never cleared**: it lives for the whole run (d2p.exe keeps it in a global)
-//!   and stores positions relative to the start of whichever block was being compressed. A stale
-//!   entry is still used when it passes the checks, so the output of one block depends on every
-//!   block compressed before it in the same run;
+//!   masked to 16 bits, into a table of 65536 `u32` positions. Only the low 24 bits of `v`
+//!   (the three bytes at the position) reach the result;
+//! * d2p.exe never clears the table (a global, alive for the whole run, holding positions
+//!   relative to whichever block was being compressed). That history **cannot change the
+//!   output**: a stale entry `r` is only used if the three bytes at `r` equal those at the
+//!   current position, but then position `r` of the current block, already visited, hashed to
+//!   the same slot and overwrote it. So each block's output depends on the block alone, and
+//!   [`Compressor`] may be reused or made fresh at will (tested below and in
+//!   `examples/history_fuzz.rs`);
 //! * a table entry of 0 means "empty", so position 0 is never a match source;
 //! * the longest match is 264 bytes (`0x108`), the farthest offset 8192 (`off < 0x2000`);
 //! * after a match every position inside it is hashed (no "ultra fast" skipping);
@@ -192,6 +196,27 @@ pub fn decompress(input: &[u8], dl: usize, out: &mut Vec<u8>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn history_does_not_matter() {
+        let mut s: u64 = 0x2545_f491_4f6c_dd1d;
+        let mut rnd = || {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            s
+        };
+        let mut shared = Compressor::new();
+        let (mut a, mut b) = (Vec::new(), Vec::new());
+        for _ in 0..2000 {
+            let n = (rnd() % 2000) as usize + 1;
+            let k = rnd() % 5 + 2;
+            let d: Vec<u8> = (0..n).map(|_| (rnd() % k) as u8).collect();
+            shared.compress(&d, &mut a);
+            Compressor::new().compress(&d, &mut b);
+            assert_eq!(a, b);
+        }
+    }
 
     #[test]
     fn roundtrip_small() {
