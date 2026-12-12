@@ -43,12 +43,12 @@ Matches may overlap their own output (byte-by-byte copy).
 * Rolling window: `v = (in[0] << 8) | in[1]`, then at each position `i`
   `v = (v << 8) | in[i + 2]` in 32-bit arithmetic (so `v` holds the last four bytes once it has
   seen them).
-* Hash: `h = ((((v >> 5) ^ v) >> 3) - 5 * v) & 0xffff` (32-bit wrapping arithmetic).
+* Hash: `h = ((((v >> 5) ^ v) >> 3) - 5 * v) & 0xffff` (32-bit wrapping arithmetic). Only
+  bits 0-23 of `v` reach `h`, so in effect it hashes the three bytes `in[i..i+3]`.
 * Table: 65536 `u32` entries holding positions **relative to the block being compressed**.
   `ref = table[h]; table[h] = i;`
-* The table is **zero only at process start and is never cleared**. Every block the run
-  compresses (in the order of the stream) leaves its positions in it, and a later block uses
-  them when they pass the checks below. This is what most of the "exact" matches depend on.
+* The table is zero at process start and d2p.exe **never clears it**. This does not change
+  any output (section 2.3).
 * A match is taken at `i` when `i - 1 - ref < 0x2000` (unsigned, so `ref >= i` fails),
   `ref != 0` (0 is "empty", so position 0 is never a match source) and
   `in[ref..ref+3] == in[i..i+3]`.
@@ -59,15 +59,16 @@ Matches may overlap their own output (byte-by-byte copy).
   store every position `i + 1 .. i + m` (rolling `v` through them), and continue at `i + m`.
 * The last two bytes (or the whole input when `n < 3`) are literals.
 
-### 2.3 Which blocks run the encoder
+### 2.3 The table's history does not matter
 
-The encoder (and so the table) is run, in stream order, on:
-
-* every stored block (`cl == dl`), on its bytes, output discarded;
-* every block that decoded, on its decoded bytes.
-
-Blocks that fail to decode, "other bytes", and toc entries marked stored are **not** passed to
-it. `d2p d` runs it on exactly the same sequence, so both sides keep the same table.
+d2p.exe runs the encoder, with its one table, on every stored block (output discarded) and
+every block that decoded, in stream order; `d2p d` does the same. Stale entries left by
+earlier blocks never change a result: an entry `r` is used only when `in[r..r+3]` equals
+`in[i..i+3]`, and then position `r` of the current block (visited before `i`, as every
+position is hashed) had the same hash and already overwrote the slot with a position of this
+block. So **each block's re-created stream depends on that block alone**: an encoder with a
+fresh table per block writes the same bytes. Checked on 200 000 random blocks with small
+alphabets (`examples/history_fuzz.rs`) and on every block of the samples.
 
 ## 3. The D2P stream
 

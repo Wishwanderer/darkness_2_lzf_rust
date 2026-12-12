@@ -55,15 +55,16 @@ The application is the code from `0x140001010` to `0x1400078b0`; the rest is the
 
 ## Findings that matter for exactness
 
-1. **The encoder's hash table is never cleared.** It is a zero-initialised global that only
-   `0x140006550` touches (three `lea` of `0x140033dc0`, all in that function). Positions stored
-   in it are relative to the block being compressed, so later blocks read stale entries and use
-   them when the bytes check out. A port that clears the table per block reproduces far fewer
-   blocks exactly; reproducing d2p's *output* needs the table to persist exactly as here,
-   including the calls on stored blocks (op 1) whose output is thrown away.
+1. **The encoder's hash table is never cleared, and that does not matter.** It is a
+   zero-initialised global that only `0x140006550` touches (three `lea` of `0x140033dc0`, all in
+   that function), and d2p also runs the encoder on stored blocks to keep it in step. But the
+   hash only sees three bytes (finding 2), every position is hashed, and a match needs those
+   three bytes to repeat inside the block, so a stale entry is always overwritten before it
+   could be used. A fresh table per block gives the same bytes: no difference on any block of
+   the samples, nor on 200 000 random blocks (FORMAT.md 2.3).
 2. **The hash** is `((v >> 5 ^ v) >> 3) - 5v`, 16 bits (instructions at `0x140006622..0x14000662f`):
-   not liblzf's `IDX`. `v` is a 32-bit rolling window, so it hashes four bytes after the first
-   step.
+   not liblzf's `IDX`. `v` is a 32-bit rolling window, but bits 24-31 never reach the 16-bit
+   result, so it is a hash of the three bytes at the position.
 3. **"Empty" is 0** (`test ecx, ecx` at `0x140006650`), so position 0 is never a match source.
 4. **Patch encoding** keeps the longest common prefix, then the longest common suffix of what
    is left, and stores only the middle of the original block in `ctl`.
